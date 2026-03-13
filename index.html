@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Student Stress & Wellness Monitoring System</title>
+    <meta name="description" content="AI-powered student stress detection, study mode, wellness reminders, and counsellor connection platform.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Orbitron:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ===== NOTIFICATION TOAST CONTAINER ===== -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- ===== PERMISSION OVERLAY ===== -->
+<div id="permissionOverlay" class="overlay">
+    <div class="overlay-card">
+        <div class="overlay-icon pulse-ring">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+            </svg>
+        </div>
+        <h2>Camera Access Required</h2>
+        <p>Camera access is required for facial stress analysis. Your webcam feed is processed locally — <strong>no data leaves your device</strong>.</p>
+        <button id="grantCameraBtn" class="btn btn-primary btn-glow">
+            <span>Enable Camera</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        </button>
+        <p id="permissionError" class="error-msg hidden">Camera permission was denied. Please allow camera access in your browser settings and reload the page.</p>
+    </div>
+</div>
+
+<!-- ===== LOADING OVERLAY ===== -->
+<div id="loadingOverlay" class="overlay hidden">
+    <div class="overlay-card">
+        <div class="loader-ring"></div>
+        <h2>Initializing AI Models</h2>
+        <p id="loadingStatus">Loading MediaPipe Face Mesh…</p>
+        <div class="progress-bar-track"><div id="loadingProgress" class="progress-bar-fill"></div></div>
+    </div>
+</div>
+
+<!-- ===== MAIN APP ===== -->
+<div id="app" class="app hidden">
+
+    <!-- HEADER -->
+    <header class="app-header">
+        <div class="header-left">
+            <div class="logo-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="26" height="26">
+                    <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                </svg>
+            </div>
+            <div>
+                <h1>Student Stress & Wellness</h1>
+                <span class="header-subtitle">AI-Powered Monitoring System</span>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="status-indicator" id="statusIndicator">
+                <span class="status-dot"></span>
+                <span class="status-text">Idle</span>
+            </div>
+            <button id="notifBellBtn" class="btn-icon" title="Notifications">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+                    <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/>
+                </svg>
+                <span class="notif-badge hidden" id="notifBadge">0</span>
+            </button>
+            <button id="exportBtn" class="btn btn-outline btn-sm" title="Export Report">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                    <path d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                Export
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN 3-COL DASHBOARD -->
+    <main class="dashboard">
+
+        <!-- ===== LEFT PANEL: VIDEO ===== -->
+        <section class="panel panel-video">
+            <div class="panel-header">
+                <h2>📹 Live Feed</h2>
+                <span class="badge" id="fpsBadge">-- FPS</span>
+            </div>
+            <div class="video-container" id="videoContainer">
+                <video id="webcam" autoplay playsinline muted></video>
+                <canvas id="landmarkCanvas"></canvas>
+                <div class="video-placeholder" id="videoPlaceholder">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" width="48" height="48">
+                        <path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                    </svg>
+                    <p>Press "Start Detection"</p>
+                </div>
+            </div>
+            <!-- Feature Bars -->
+            <div class="features-grid">
+                <div class="feature-item"><span class="feature-label">Eye Openness</span><div class="feature-bar-track"><div class="feature-bar" id="barEyeOpen"></div></div><span class="feature-value" id="valEyeOpen">--</span></div>
+                <div class="feature-item"><span class="feature-label">Blink Rate</span><div class="feature-bar-track"><div class="feature-bar" id="barBlink"></div></div><span class="feature-value" id="valBlink">--</span></div>
+                <div class="feature-item"><span class="feature-label">Brow Tension</span><div class="feature-bar-track"><div class="feature-bar" id="barBrow"></div></div><span class="feature-value" id="valBrow">--</span></div>
+                <div class="feature-item"><span class="feature-label">Mouth</span><div class="feature-bar-track"><div class="feature-bar" id="barMouth"></div></div><span class="feature-value" id="valMouth">--</span></div>
+                <div class="feature-item"><span class="feature-label">Head Tilt</span><div class="feature-bar-track"><div class="feature-bar" id="barHeadTilt"></div></div><span class="feature-value" id="valHeadTilt">--</span></div>
+            </div>
+            <!-- Detection Controls -->
+            <div class="controls-row">
+                <button id="startBtn" class="btn btn-primary btn-glow"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><polygon points="5,3 19,12 5,21"/></svg> Start Detection</button>
+                <button id="stopBtn" class="btn btn-secondary" disabled><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg> Stop</button>
+                <button id="resetBtn" class="btn btn-outline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M4 4v5h5M20 20v-5h-5"/><path d="M20.49 9A9 9 0 005.64 5.64L4 4m16 16l-1.64-1.64A9 9 0 013.51 15"/></svg> Reset</button>
+            </div>
+        </section>
+
+        <!-- ===== CENTER PANEL: STRESS GAUGE ===== -->
+        <section class="panel panel-gauge">
+            <div class="gauge-card glass-card">
+                <h3>Stress Level</h3>
+                <div class="gauge-wrapper">
+                    <svg class="gauge-svg" viewBox="0 0 200 200">
+                        <circle class="gauge-bg" cx="100" cy="100" r="85"/>
+                        <circle class="gauge-fill" id="gaugeFill" cx="100" cy="100" r="85"/>
+                    </svg>
+                    <div class="gauge-center">
+                        <span class="gauge-percent" id="stressPercent">0</span>
+                        <span class="gauge-unit">%</span>
+                    </div>
+                </div>
+                <div class="stress-status" id="stressStatus">Relaxed</div>
+                <div class="stress-status-bar">
+                    <span class="status-segment active" data-level="relaxed">Relaxed</span>
+                    <span class="status-segment" data-level="focused">Focused</span>
+                    <span class="status-segment" data-level="mild">Mild Stress</span>
+                    <span class="status-segment" data-level="high">High Stress</span>
+                </div>
+            </div>
+            <!-- Quick Stats -->
+            <div class="stats-row">
+                <div class="stat-card glass-card"><span class="stat-label">Session</span><span class="stat-value" id="sessionTime">00:00</span></div>
+                <div class="stat-card glass-card"><span class="stat-label">Avg Stress</span><span class="stat-value" id="avgStress">0%</span></div>
+                <div class="stat-card glass-card"><span class="stat-label">Peak</span><span class="stat-value" id="peakStress">0%</span></div>
+            </div>
+            <!-- Emotional State -->
+            <div class="emotion-card glass-card">
+                <span class="emotion-emoji" id="emotionEmoji">😊</span>
+                <div>
+                    <p class="emotion-label">Current Emotional State</p>
+                    <p class="emotion-state" id="emotionState">Calm & Relaxed</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== RIGHT PANEL: STUDY + WELLNESS ===== -->
+        <section class="panel panel-right">
+
+            <!-- Study Mode -->
+            <div class="study-card glass-card">
+                <div class="panel-header">
+                    <h3>📚 Study Mode</h3>
+                    <span class="badge badge-study" id="studyBadge">OFF</span>
+                </div>
+                <div class="study-timer-display">
+                    <span class="study-timer" id="studyTimer">00:00:00</span>
+                </div>
+                <div class="study-stats">
+                    <div class="study-stat"><span class="study-stat-label">Focus Score</span><span class="study-stat-value" id="focusScore">--%</span></div>
+                    <div class="study-stat"><span class="study-stat-label">Productivity</span><span class="study-stat-value" id="productivityScore">--%</span></div>
+                    <div class="study-stat"><span class="study-stat-label">Breaks Taken</span><span class="study-stat-value" id="breaksTaken">0</span></div>
+                </div>
+                <div class="study-controls">
+                    <button id="startStudyBtn" class="btn btn-primary btn-sm">▶ Start Study</button>
+                    <button id="stopStudyBtn" class="btn btn-secondary btn-sm" disabled>⏸ End Study</button>
+                    <button id="takeBreakBtn" class="btn btn-outline btn-sm" disabled>☕ Take Break</button>
+                </div>
+                <p class="study-tip" id="studyTip">Start a study session to track your focus and productivity.</p>
+            </div>
+
+            <!-- Wellness Reminders -->
+            <div class="wellness-card glass-card">
+                <div class="panel-header">
+                    <h3>🔔 Wellness Reminders</h3>
+                </div>
+                <div class="reminder-list" id="reminderList">
+                    <div class="reminder-item" data-type="water">
+                        <span class="reminder-icon">💧</span>
+                        <span class="reminder-text">Drink Water</span>
+                        <input type="number" class="reminder-interval" id="intervalWater" value="30" min="5" max="120" title="Interval in minutes">
+                        <span class="reminder-unit">min</span>
+                        <label class="toggle"><input type="checkbox" class="reminder-toggle" data-type="water" checked><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="reminder-item" data-type="medication">
+                        <span class="reminder-icon">💊</span>
+                        <span class="reminder-text">Medication</span>
+                        <input type="number" class="reminder-interval" id="intervalMedication" value="60" min="5" max="480" title="Interval in minutes">
+                        <span class="reminder-unit">min</span>
+                        <label class="toggle"><input type="checkbox" class="reminder-toggle" data-type="medication"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="reminder-item" data-type="meditation">
+                        <span class="reminder-icon">🧘</span>
+                        <span class="reminder-text">Meditation</span>
+                        <input type="number" class="reminder-interval" id="intervalMeditation" value="45" min="5" max="120" title="Interval in minutes">
+                        <span class="reminder-unit">min</span>
+                        <label class="toggle"><input type="checkbox" class="reminder-toggle" data-type="meditation" checked><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="reminder-item" data-type="rest">
+                        <span class="reminder-icon">😴</span>
+                        <span class="reminder-text">Rest Eyes</span>
+                        <input type="number" class="reminder-interval" id="intervalRest" value="20" min="5" max="60" title="Interval in minutes">
+                        <span class="reminder-unit">min</span>
+                        <label class="toggle"><input type="checkbox" class="reminder-toggle" data-type="rest" checked><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="reminder-item" data-type="break">
+                        <span class="reminder-icon">☕</span>
+                        <span class="reminder-text">Study Break</span>
+                        <input type="number" class="reminder-interval" id="intervalBreak" value="25" min="5" max="60" title="Interval in minutes">
+                        <span class="reminder-unit">min</span>
+                        <label class="toggle"><input type="checkbox" class="reminder-toggle" data-type="break" checked><span class="toggle-slider"></span></label>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===== LOWER ANALYTICS ROW ===== -->
+    <section class="analytics-row">
+        <!-- Stress Graph -->
+        <div class="chart-card glass-card">
+            <div class="panel-header">
+                <h3>📈 Stress Over Time</h3>
+                <span class="badge badge-live" id="chartLiveBadge">● LIVE</span>
+            </div>
+            <div class="chart-wrapper"><canvas id="stressChart"></canvas></div>
+        </div>
+        <!-- Study Analytics -->
+        <div class="study-analytics-card glass-card">
+            <div class="panel-header">
+                <h3>📊 Study Analytics</h3>
+                <button id="openAnalyzeBtn" class="btn btn-outline btn-sm" title="Analyze External Report">🧪 Deep Dive</button>
+            </div>
+            <div class="analytics-stats">
+                <div class="a-stat"><span class="a-stat-num" id="totalStudyTime">0h 0m</span><span class="a-stat-label">Total Study</span></div>
+                <div class="a-stat"><span class="a-stat-num" id="totalSessions">0</span><span class="a-stat-label">Sessions</span></div>
+                <div class="a-stat"><span class="a-stat-num" id="avgFocus">--%</span><span class="a-stat-label">Avg Focus</span></div>
+                <div class="a-stat"><span class="a-stat-num" id="avgProductivity">--%</span><span class="a-stat-label">Avg Productivity</span></div>
+            </div>
+            <!-- Session History -->
+            <div class="history-list" id="historyList">
+                <p class="empty-msg">No sessions recorded yet.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== WELLNESS TIPS ===== -->
+    <section class="tips-section">
+        <div class="panel-header"><h3>💡 Smart Wellness Tips</h3></div>
+        <div class="tips-carousel" id="tipsCarousel">
+            <div class="tip-card glass-card">
+                <span class="tip-icon">🌟</span>
+                <p>Start a session to receive personalized wellness tips based on your stress level.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== AI SUGGESTIONS (high stress) ===== -->
+    <section id="suggestionsSection" class="suggestions-section hidden">
+        <h3 class="section-title">⚠️ AI Wellness Suggestions</h3>
+        <div class="suggestions-grid" id="suggestionsGrid"></div>
+    </section>
+
+    <!-- ===== COUNSELLOR CONNECTION ===== -->
+    <section class="counsellor-section">
+        <div class="panel-header"><h3>🩺 Student Support & Counsellor Connection</h3></div>
+        <div class="counsellor-grid">
+            <!-- Request Help -->
+            <div class="counsellor-card glass-card">
+                <h4>Request Support</h4>
+                <p class="cc-desc">Reach out anonymously or share your stress report with a counsellor via <a href="https://connectedmind.in/" target="_blank" style="color:#4f8aff;text-decoration:underline">ConnectedMind.in</a>.</p>
+                <form id="counsellorForm" class="cc-form">
+                    <input type="text" id="ccName" placeholder="Your Name (optional)" class="cc-input">
+                    <input type="email" id="ccEmail" placeholder="Email (optional)" class="cc-input">
+                    <textarea id="ccMessage" placeholder="Describe how you're feeling…" rows="3" class="cc-input"></textarea>
+                    <label class="cc-anon"><input type="checkbox" id="ccAnonymous"> Send anonymously</label>
+                    <label class="cc-attach"><input type="checkbox" id="ccAttachReport" checked> Attach stress report</label>
+                    <button type="submit" class="btn btn-primary btn-sm btn-glow">📩 Request Help</button>
+                </form>
+            </div>
+            <!-- Stress Report Preview -->
+            <div class="counsellor-card glass-card">
+                <h4>Stress Report Preview</h4>
+                <div class="report-preview" id="reportPreview">
+                    <div class="rp-row"><span>Current Stress</span><strong id="rpStress">0%</strong></div>
+                    <div class="rp-row"><span>Average Stress</span><strong id="rpAvg">0%</strong></div>
+                    <div class="rp-row"><span>Peak Stress</span><strong id="rpPeak">0%</strong></div>
+                    <div class="rp-row"><span>Session Duration</span><strong id="rpDuration">00:00</strong></div>
+                    <div class="rp-row"><span>Study Sessions</span><strong id="rpSessions">0</strong></div>
+                </div>
+                <button id="exportReportBtn" class="btn btn-outline btn-sm" style="margin-top:0.8rem;width:100%">📥 Export Full Report (JSON)</button>
+            </div>
+            <!-- Quick Actions -->
+            <div class="counsellor-card glass-card">
+                <h4>Quick Actions</h4>
+                <a href="https://connectedmind.in/" target="_blank" class="btn btn-primary btn-sm btn-block" style="text-align:center;text-decoration:none">🌐 Visit ConnectedMind.in</a>
+                <button id="chatCounsellorBtn" class="btn btn-primary btn-sm btn-block">💬 Chat with Counsellor</button>
+                <button id="scheduleBtn" class="btn btn-secondary btn-sm btn-block">📅 Schedule Session</button>
+                <button id="emergencyBtn" class="btn btn-danger btn-sm btn-block">🚨 Emergency Support</button>
+                <p class="cc-note">All communications are confidential. Powered by <a href="https://connectedmind.in/" target="_blank" style="color:#4f8aff">ConnectedMind.in</a></p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===== DAILY MOTIVATION ===== -->
+    <section class="motivation-section glass-card">
+        <span class="motiv-icon">✨</span>
+        <p class="motiv-text" id="motivText">Loading your daily motivation…</p>
+    </section>
+
+</div><!-- /app -->
+
+<!-- ===== COUNSELLOR CHAT MODAL ===== -->
+<div id="chatModal" class="modal-overlay hidden">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>💬 Counsellor Chat</h3>
+            <button id="closeChatBtn" class="btn-icon">✕</button>
+        </div>
+        <div class="chat-messages" id="chatMessages">
+            <div class="chat-msg bot"><p>Hello! I'm your AI wellness assistant. How are you feeling today?</p><span class="chat-time">Now</span></div>
+        </div>
+        <form id="chatForm" class="chat-input-row">
+            <input type="text" id="chatInput" placeholder="Type a message…" class="chat-input" autocomplete="off">
+            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+        </form>
+    </div>
+</div>
+
+<!-- ===== SCHEDULE MODAL ===== -->
+<div id="scheduleModal" class="modal-overlay hidden">
+    <div class="modal-card modal-sm">
+        <div class="modal-header">
+            <h3>📅 Schedule Counselling Session</h3>
+            <button id="closeScheduleBtn" class="btn-icon">✕</button>
+        </div>
+        <form id="scheduleForm" class="cc-form">
+            <label class="cc-label">Preferred Date</label>
+            <input type="date" id="schedDate" class="cc-input" required>
+            <label class="cc-label">Preferred Time</label>
+            <input type="time" id="schedTime" class="cc-input" required>
+            <label class="cc-label">Notes (optional)</label>
+            <textarea id="schedNotes" rows="2" class="cc-input" placeholder="Any specific topics?"></textarea>
+            <button type="submit" class="btn btn-primary btn-sm btn-block btn-glow">Confirm Booking</button>
+        </form>
+    </div>
+</div>
+
+<!-- ===== REPORT ANALYSIS MODAL ===== -->
+<div id="insightModal" class="modal-overlay hidden">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>🧪 Report Analysis & Deep Dive</h3>
+            <button id="closeInsightBtn" class="btn-icon">✕</button>
+        </div>
+        <div class="insight-content">
+            <div class="insight-input-section">
+                <p class="cc-note" style="margin-bottom: 0.5rem;">Paste your exported JSON report data below to get AI-powered insights.</p>
+                <textarea id="insightInput" placeholder='Paste JSON data here (e.g., {"exportDate": ...})' rows="5" class="cc-input" style="font-family: monospace; font-size: 0.8rem; height: 120px;"></textarea>
+                <button id="runAnalysisBtn" class="btn btn-primary btn-sm btn-block btn-glow" style="margin-top: 0.8rem;">Analyze Data</button>
+            </div>
+            <div id="insightResults" class="insight-results hidden" style="margin-top: 1.5rem;">
+                <div class="insight-summary-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+                    <div class="i-card glass-card" style="padding: 1rem; text-align: center;">
+                        <span class="i-label" style="font-size: 0.75rem; color: #8b8fb0; display: block; margin-bottom: 0.5rem;">Overall Health</span>
+                        <div id="healthScoreCircle" style="font-size: 1.5rem; font-weight: 800; color: #4f8aff; font-family: 'Orbitron';">0%</div>
+                    </div>
+                    <div class="i-card glass-card" style="padding: 1rem; text-align: center;">
+                        <span class="i-label" style="font-size: 0.75rem; color: #8b8fb0; display: block; margin-bottom: 0.5rem;">Stress Volatility</span>
+                        <span id="stressVolatility" style="font-size: 1.2rem; font-weight: 700; color: #22d3ee;">--</span>
+                    </div>
+                    <div class="i-card glass-card" style="padding: 1rem; text-align: center;">
+                        <span class="i-label" style="font-size: 0.75rem; color: #8b8fb0; display: block; margin-bottom: 0.5rem;">Focus Efficiency</span>
+                        <span id="focusEfficiency" style="font-size: 1.2rem; font-weight: 700; color: #22d3ee;">--</span>
+                    </div>
+                </div>
+                <div class="insight-message glass-card" id="insightAiMessage" style="padding: 1rem; border-left: 3px solid #4f8aff; margin-bottom: 1rem;">
+                    <!-- AI Insight goes here -->
+                </div>
+                <div class="insight-recommendations">
+                    <h4 style="margin-bottom: 0.8rem; font-size: 0.9rem;">Personalized Recommendations</h4>
+                    <ul id="insightRecList" style="list-style: none; padding: 0;">
+                        <!-- Recs go here -->
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
